@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parentPath } from '../lib/paths.js';
 
 const maxPreviewLoads = 2;
@@ -6,7 +6,30 @@ const previewQueue = [];
 let activePreviewLoads = 0;
 const previewRequestVersion = '2';
 
-export default function MediaGrid({ items, loading, thumbSize, onOpen, onItemActions, onDragPayloadChange }) {
+export default function MediaGrid({
+  items,
+  loading,
+  thumbSize,
+  scrollTargetPath,
+  onScrollRestored,
+  onOpen,
+  onItemActions,
+  onDragPayloadChange
+}) {
+  const scrollTargetRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (loading || !scrollTargetPath) return;
+
+    const card = scrollTargetRef.current;
+    if (card) {
+      card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      card.focus({ preventScroll: true });
+    }
+
+    onScrollRestored();
+  }, [loading, scrollTargetPath, onScrollRestored]);
+
   if (loading) {
     return <div className="muted-state content-state">Загрузка медиа...</div>;
   }
@@ -17,17 +40,18 @@ export default function MediaGrid({ items, loading, thumbSize, onOpen, onItemAct
 
   return (
     <div className={`media-grid media-grid-${thumbSize}`}>
-      {items.map((item, index) => (
+      {items.map((item) => (
         <div
           className="media-card"
           key={item.path}
+          ref={item.path === scrollTargetPath ? scrollTargetRef : null}
           role="button"
           tabIndex={0}
-          onClick={() => onOpen(index)}
+          onClick={() => onOpen(item.path)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
-              onOpen(index);
+              onOpen(item.path);
             }
           }}
           title={item.name}

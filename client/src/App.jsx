@@ -21,7 +21,7 @@ export default function App() {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [uploadDropActive, setUploadDropActive] = useState(false);
   const [dragPayload, setDragPayload] = useState(null);
-  const [viewerIndex, setViewerIndex] = useState(null);
+  const [viewer, setViewer] = useState(null);
   const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
   const [uploadSheetOpen, setUploadSheetOpen] = useState(false);
   const [mediaActionItem, setMediaActionItem] = useState(null);
@@ -85,7 +85,12 @@ export default function App() {
     setMediaLoading(true);
     return apiFetch(`/api/media?path=${encodeURIComponent(path)}`)
       .then((data) => {
-        setItems(data.items || []);
+        const nextItems = data.items || [];
+        setItems(nextItems);
+        setViewer((current) => {
+          if (current?.isOpen && !nextItems.some((item) => item.path === current.path)) return null;
+          return current;
+        });
         setError('');
       })
       .catch((err) => handleAuthError(err, setIsAuthenticated, setError))
@@ -111,6 +116,7 @@ export default function App() {
     setIsAuthenticated(false);
     setTree(null);
     setItems([]);
+    setViewer(null);
     setExpandedFolders(new Set(['/']));
     setFolderDrawerOpen(false);
     setUploadSheetOpen(false);
@@ -127,8 +133,35 @@ export default function App() {
       }
       return next;
     });
-    setSelectedPath(path);
+    changeFolder(path);
     setFolderDrawerOpen(false);
+  }
+
+  function changeFolder(path) {
+    if (path === selectedPath) return;
+
+    setViewer(null);
+    setSelectedPath(path);
+  }
+
+  function openViewer(path) {
+    setViewer({ path, isOpen: true });
+  }
+
+  function navigateViewer(delta) {
+    setViewer((current) => {
+      if (!current?.isOpen) return current;
+
+      const index = items.findIndex((item) => item.path === current.path);
+      if (index === -1) return null;
+
+      const nextIndex = (index + delta + items.length) % items.length;
+      return { path: items[nextIndex].path, isOpen: true };
+    });
+  }
+
+  function closeViewer() {
+    setViewer((current) => current?.isOpen ? { ...current, isOpen: false } : current);
   }
 
   function toggleFolder(path) {
@@ -246,7 +279,7 @@ export default function App() {
       setStatus('Папка перемещена');
       removeExpandedFolderBranch(folderPath);
       if (selectedPath === folderPath || selectedPath.startsWith(`${folderPath}/`)) {
-        setSelectedPath('/');
+        changeFolder('/');
         await refresh({ tree: true, mediaPath: '/' });
       } else {
         await refresh({ tree: true });
@@ -290,9 +323,8 @@ export default function App() {
       setError('');
       await jsonFetch('/api/media', { path: item.path }, { method: 'DELETE' });
       setStatus('Файл удалён');
-      const nextItems = items.filter((mediaItem) => mediaItem.path !== item.path);
-      setItems(nextItems);
-      setViewerIndex(null);
+      setItems((current) => current.filter((mediaItem) => mediaItem.path !== item.path));
+      setViewer(null);
     } catch (err) {
       setError(err.message || 'Удаление невозможно');
     }
@@ -325,7 +357,7 @@ export default function App() {
       await jsonFetch('/api/folder', { path: folderPath }, { method: 'DELETE' });
       setStatus('Папка удалена');
       if (selectedPath === folderPath || selectedPath.startsWith(`${folderPath}/`)) {
-        setSelectedPath('/');
+        changeFolder('/');
         removeExpandedFolderBranch(folderPath);
         await refresh({ tree: true, mediaPath: '/' });
       } else {
@@ -375,6 +407,8 @@ export default function App() {
 
   const currentPathLabel = selectedPath === '/' ? 'MEDIA_ROOT' : selectedPath;
   const breadcrumbs = pathBreadcrumbs(selectedPath);
+  const viewerItem = viewer?.isOpen ? items.find((item) => item.path === viewer.path) : null;
+  const scrollTargetPath = viewer?.isOpen === false ? viewer.path : null;
 
   if (!isAuthenticated) {
     return <Login onLogin={handleLogin} />;
@@ -532,7 +566,9 @@ export default function App() {
           items={items}
           loading={mediaLoading}
           thumbSize={thumbSize}
-          onOpen={setViewerIndex}
+          scrollTargetPath={scrollTargetPath}
+          onScrollRestored={() => setViewer(null)}
+          onOpen={openViewer}
           onItemActions={setMediaActionItem}
           onDragPayloadChange={setDragPayload}
         />
@@ -590,7 +626,7 @@ export default function App() {
       {mediaActionItem && (
         <ActionSheet title={mediaActionItem.name} onClose={() => setMediaActionItem(null)}>
           <button onClick={() => {
-            setViewerIndex(items.findIndex((item) => item.path === mediaActionItem.path));
+            openViewer(mediaActionItem.path);
             setMediaActionItem(null);
           }}>
             Открыть
@@ -626,12 +662,11 @@ export default function App() {
         </ActionSheet>
       )}
 
-      {viewerIndex !== null && (
+      {viewerItem && (
         <Viewer
-          items={items}
-          index={viewerIndex}
-          onIndexChange={setViewerIndex}
-          onClose={() => setViewerIndex(null)}
+          item={viewerItem}
+          onNavigate={navigateViewer}
+          onClose={closeViewer}
           onDelete={deleteViewerItem}
         />
       )}
