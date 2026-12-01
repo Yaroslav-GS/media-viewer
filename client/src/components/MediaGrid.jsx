@@ -17,14 +17,17 @@ export default function MediaGrid({
   onDragPayloadChange
 }) {
   const scrollTargetRef = useRef(null);
+  const highlightRef = useRef(null);
 
   useLayoutEffect(() => {
     if (loading || !scrollTargetPath) return;
 
     const card = scrollTargetRef.current;
     if (card) {
-      card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      card.scrollIntoView({ block: 'center', inline: 'nearest' });
       card.focus({ preventScroll: true });
+      highlightRef.current?.cancel();
+      highlightRef.current = highlightReturnedCard(card);
     }
 
     onScrollRestored();
@@ -93,6 +96,22 @@ export default function MediaGrid({
       ))}
     </div>
   );
+}
+
+function highlightReturnedCard(card) {
+  const ring = '0 0 0 3px var(--accent)';
+  const duration = 700;
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return card.animate?.([{ boxShadow: ring }, { boxShadow: ring }], { duration: duration * 2 });
+  }
+
+  const clearRing = '0 0 0 3px transparent';
+  return card.animate?.([
+    { boxShadow: clearRing, easing: 'ease-in-out' },
+    { boxShadow: ring, easing: 'ease-in-out' },
+    { boxShadow: clearRing }
+  ], { duration, iterations: 2 });
 }
 
 function PreviewThumb({ item, thumbSize }) {
