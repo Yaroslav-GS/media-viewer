@@ -1036,6 +1036,7 @@ button {
 
   .content {
     padding: 12px 12px calc(74px + env(safe-area-inset-bottom));
+    scroll-padding-block-start: calc(75px + env(safe-area-inset-top));
   }
 
   .mobile-topbar {
